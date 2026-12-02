@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: System.Reflection.AssemblyTitle("河科大校园网助手")]
-[assembly: System.Reflection.AssemblyFileVersion("3.5.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("3.6.0.0")]
 
 sealed class CampusConnector : Form
 {
@@ -74,7 +74,10 @@ sealed class CampusConnector : Form
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             using (var form = new CampusConnector(background))
+            using (var context = new ApplicationContext())
             {
+                // A message loop without a MainForm lets Start decide whether to show the window.
+                form.FormClosed += (sender, e) => context.ExitThread();
                 var handle = form.Handle;
                 form.BeginInvoke(new Action(form.Start));
                 var wait = ThreadPool.RegisterWaitForSingleObject(activation, (state, timeout) =>
@@ -82,11 +85,7 @@ sealed class CampusConnector : Form
                     try { form.BeginInvoke(new Action(form.Restore)); }
                     catch (InvalidOperationException) { }
                 }, null, Timeout.Infinite, false);
-                try
-                {
-                    using (var context = new ApplicationContext(form))
-                        Application.Run(context);
-                }
+                try { Application.Run(context); }
                 finally { wait.Unregister(null); }
             }
         }
@@ -211,7 +210,7 @@ sealed class CampusConnector : Form
         layout.Controls.Add(accountRow, 0, 5);
 
         startup.Text = "登录 Windows 时自动启动";
-        startMinimized.Text = "开机自启时保持最小化";
+        startMinimized.Text = "开机自启时隐藏到托盘";
         autoLogin.Text = "使用已保存账号自动登录";
         autoPortal.Text = "未启用自动登录时打开认证页";
         hideOnClose.Text = "关闭窗口时隐藏到托盘";
@@ -302,12 +301,7 @@ sealed class CampusConnector : Form
     async void Start()
     {
         tray.Visible = true;
-        if (startMinimizedOnLogin && profiles.SelectedItem != null)
-        {
-            WindowState = FormWindowState.Minimized;
-            Show();
-        }
-        else Restore();
+        if (!startMinimizedOnLogin) Restore();
         if (!config.Monitoring) return;
         SetMonitoring(true);
         await Check(CheckMode.Monitor);
